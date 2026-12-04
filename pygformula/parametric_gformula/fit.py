@@ -120,7 +120,7 @@ def fit_covariate_model(covmodels, covnames, covtypes, covfits_custom, time_name
                 fit_data = sub_data.copy()
 
             if restrictions is not None:
-               restrictcovs = [restrictions[0] for i in range(len(restrictions))]
+               restrictcovs = [restrictions[i][0] for i in range(len(restrictions))]
                if cov in restrictcovs:
                    index = restrictcovs.index(cov)
                    conditions = restrictions[index][1]
