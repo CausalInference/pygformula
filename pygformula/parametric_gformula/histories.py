@@ -2,6 +2,35 @@ import numpy as np
 import pandas as pd
 
 
+def cumulative_average(pool, cov, id):
+    """
+    This is an internal function to calculate the cumulative average of a covariate within each individual.
+
+    Parameters
+    ----------
+    pool : DataFrame
+        A DataFrame that contains the observed or simulated data.
+
+    cov : Str
+        A string specifying the name of the covariate.
+
+    id : Str
+        A string specifying the name of the id variable in pool.
+
+    Returns
+    -------
+    cumavg : Array
+        The cumulative averages, in the order of the rows of pool.
+
+    """
+    groups = pool.groupby([id])
+    # expanding() returns its results sorted by id, which need not be the order of the rows in pool
+    order = np.argsort(groups.ngroup().to_numpy(), kind='stable')
+    cumavg = np.empty(len(pool))
+    cumavg[order] = groups[cov].expanding().mean().to_numpy()
+    return cumavg
+
+
 def update_precoded_history(pool, covnames, cov_hist, covtypes, time_name, id, below_zero_indicator, baselags,
                    ts_visit_names=None):
     """
@@ -87,13 +116,13 @@ def update_precoded_history(pool, covnames, cov_hist, covtypes, time_name, id, b
                                                     pool.groupby([id])[cov].shift(lagged_nums[i]), fill_values)
 
         if len(cov_hist[cov]['cumavg']) > 0:  # create cumavg variable
-            pool['_'.join(['cumavg', str(cov)])] = np.array(pool.groupby([id])[cov].expanding().mean())
+            pool['_'.join(['cumavg', str(cov)])] = cumulative_average(pool, cov, id)
 
         lagavg_covs = cov_hist[cov]['lagavg'][0]
         lagavg_nums = cov_hist[cov]['lagavg'][1]
         if len(lagavg_covs) > 0:  # create lagavg variable
             if len(cov_hist[cov]['cumavg']) == 0:  # if cumavg variable has not been created yet, create cumavg variable
-                pool['_'.join(['cumavg', str(cov)])] = np.array(pool.groupby([id])[cov].expanding().mean())
+                pool['_'.join(['cumavg', str(cov)])] = cumulative_average(pool, cov, id)
 
             for i, lagavg_cov in enumerate(lagavg_covs):
                 if below_zero_indicator:
@@ -140,8 +169,10 @@ def ave_last3(pool, histvar, time_name, t, id):
         return avg_values
 
     valid_pool = pool.groupby(id).filter(lambda x: max(x[time_name]) >= t)
-    pool.loc[pool[time_name] == t, '_'.join(['ave_last3', str(histvar)])] = list(valid_pool.groupby(id)[[time_name, histvar]].apply(
-        avg_func, time_name=time_name, t=t, histvar=histvar))
+    averages = valid_pool.groupby(id)[[time_name, histvar]].apply(avg_func, time_name=time_name, t=t, histvar=histvar)
+    # match on id, as groupby returns its results sorted by id
+    current = pool[time_name] == t
+    pool.loc[current, '_'.join(['ave_last3', str(histvar)])] = pool.loc[current, id].map(averages)
 
 
 def update_custom_history(pool, histvars, histories, time_name, t, id):
